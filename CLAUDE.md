@@ -1,0 +1,54 @@
+# BLUEJETTY BOOK (invoice.bluejetty.ca) — working notes
+
+The invoice / receipt book: COVER, NOTES, invoices and the LEDGER. A static
+page on GitHub Pages (`CNAME` → invoice.bluejetty.ca).
+
+## The app is plain, hand-editable HTML
+
+`index.html` is the page itself (about 79 KB of ordinary markup). **Edit it
+directly.** It used to be a single ~790 KB "bundled" export: every file gzip +
+base64'd into a JSON manifest and the whole document as one JSON-escaped
+string on a single line, unpacked in the browser by a loader. That was taken
+apart on 18 Dec 2026 — if you find notes describing `json.loads` /
+re-serialising / `</` escaping, they are out of date.
+
+Layout:
+
+- `assets/dc-runtime.js` — the runtime that renders the page.
+- `assets/react.production.min.js`, `assets/react-dom.production.min.js` —
+  React, loaded from here, not from unpkg: dc-runtime looks each CDN address
+  up in `window.__resources` (set at the top of `index.html`) and loads the
+  file named there. Nothing is fetched from the internet to run the book.
+- `assets/doc-page.js` — the page-sized sheet component (`x-import ...
+  doc-page.js`) the COVER, invoice and LEDGER pages sit in.
+- `assets/industry-design-system.js` — the design system's small marker file.
+- `assets/bluejetty-logo.jpg` — the logo on the COVER and the invoice.
+- `assets/fonts/` — Barlow and Barlow Condensed (woff2, by weight and
+  character set), named in the `@font-face` rules in `index.html`.
+
+The application logic is the one `<script type="text/x-dc">` block near the
+end of `index.html`, a single `class Component extends DCLogic`; the
+`{{ … }}` bindings in the markup are filled by its `renderVals()`.
+
+## Checking a change
+
+There is no test suite here. Serve the folder (`python3 -m http.server`) and
+drive it with Playwright (installed globally; Chromium at `/opt/pw-browsers`):
+open each tab, check `pageerror` is empty, and for a print change use
+`page.pdf({ preferCSSPageSize: true, printBackground: true })` and count the
+pages. The unbundling was checked that way: every tab screenshot-identical
+to the bundled version, the invoice printing one page of the same size.
+
+## Ledger rows and invoices
+
+A ledger row made by an invoice's **Send to Ledger** carries its
+`invoiceId`, is read-only in the ledger, and opens that invoice when pressed.
+A row typed straight into the ledger has no invoice. **+ Add row** on the
+LEDGER opens a new invoice and tells the user to press SEND TO LEDGER when it
+is complete (Send to Ledger stays outlined until then).
+
+## Privacy
+
+Client names, addresses and amounts live only in the book file the user
+saves (and the browser's storage). Never commit a real book or put client
+details in this repo.
