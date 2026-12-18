@@ -967,7 +967,7 @@ class Component extends DCLogic {
   // What a job has billed so far: the INVOICED TO DATE column, or the old books' INVOICE TOTAL when the column is blank.
   rowInvoiced(r) { return String(r.invoiced || '').trim() === '' ? this.num(r.invoiceTotal) : this.num(r.invoiced); }
   removeLedgerRow = i => this.setState(s => ({ ledgerRows: s.ledgerRows.filter((_, idx) => idx !== i) }));
-  updateLedgerRow = (i, key, val) => this.setState(s => ({ ledgerRows: s.ledgerRows.map((r, idx) => idx === i ? { ...r, [key]: val } : r) }));
+  updateLedgerRow = (i, key, val) => this.setState(s => ({ ledgerRows: s.ledgerRows.map((r, idx) => idx === i ? { ...r, [key]: ['invoiceTotal', 'invoiced', 'received'].includes(key) ? this.money(val) : val } : r) }));
 
   // ---- tax year ----
   // The year written in a free-text date such as "12 Nov 2026" or "2026-11-12"; 0 when none.
@@ -1180,6 +1180,16 @@ class Component extends DCLogic {
   };
 
   num(v) { const n = parseFloat(String(v).replace(/[^0-9.-]/g, '')); return isNaN(n) ? 0 : n; }
+  // A DOLLAR SIGN IF IT WAS FORGOTTEN (jb, 18 Dec 2026: "when i type into the
+  // money columns can you automatically add the dollar sign on the beginning
+  // of the number if i forget"). Only the sign: what was typed otherwise stays
+  // as typed. It goes inside a bracket, "(600)" -> "($600)", which still reads
+  // as a later phase, and after a minus, "-50" -> "-$50". num() reads past it.
+  money(v) {
+    const t = String(v ?? '').trim();
+    if (!t || t.includes('$') || !/\d/.test(t)) return t;
+    return t.replace(/^([(\-\s]*)/, '$1$$');
+  }
   // A bracketed amount, "($600)", is a later payment phase: counted in TOTAL, left out of SUBTOTAL and BALANCE DUE.
   deferred(v) { return /^\s*\(.*\)\s*$/.test(String(v || '')); }
   lineTotal(items) { return items.reduce((sum, it) => sum + this.num(it.amount), 0); }
@@ -1391,8 +1401,8 @@ class Component extends DCLogic {
         // Under a tax year the RECEIVED column shows that year's payments only.
         const yearReceived = taxYear ? this.receivedInYear(this.state, r, taxYear) : null;
         return {
-          client: r.client, desc: r.desc, invoiceTotal: r.invoiceTotal, invoiced: r.invoiced || '',
-          received: taxYear ? (linked ? yearReceived.toFixed(2) : r.received) : r.received,
+          client: r.client, desc: r.desc, invoiceTotal: this.money(r.invoiceTotal), invoiced: this.money(r.invoiced || ''),
+          received: this.money(taxYear ? (linked ? yearReceived.toFixed(2) : r.received) : r.received),
           balanceDisplay: rowBalance.toFixed(2),
           color: this.rowColor(r.invoiceTotal, r.invoiced, r.received, rowBalance),
           linked,
@@ -1428,17 +1438,17 @@ class Component extends DCLogic {
       addLineItem: this.addLineItem, addPayment: this.addPayment,
       totalDisplay: total.toFixed(2), subtotalDisplay: subtotal.toFixed(2), balanceDisplay: balance.toFixed(2),
       lineItems: this.state.lineItems.map((it, i) => ({
-        desc: it.desc, amount: it.amount, color: this.deferred(it.amount) ? this.GREY : this.rowColor(it.amount),
+        desc: it.desc, amount: this.money(it.amount), color: this.deferred(it.amount) ? this.GREY : this.rowColor(it.amount),
         textColor: this.num(it.amount) < 0 ? '#c62828' : 'inherit',
         onDesc: e => this.updateLineItem(i, 'desc', e.target.value),
-        onAmount: e => this.updateLineItem(i, 'amount', e.target.value),
+        onAmount: e => this.updateLineItem(i, 'amount', this.money(e.target.value)),
         onRemove: () => this.removeLineItem(i)
       })),
       payments: this.state.payments.map((p, i) => ({
-        desc: p.desc, meta: p.meta, amount: p.amount, color: this.rowColor(p.amount),
+        desc: p.desc, meta: p.meta, amount: this.money(p.amount), color: this.rowColor(p.amount),
         onDesc: e => this.updatePayment(i, 'desc', e.target.value),
         onMeta: e => this.updatePayment(i, 'meta', e.target.value),
-        onAmount: e => this.updatePayment(i, 'amount', e.target.value),
+        onAmount: e => this.updatePayment(i, 'amount', this.money(e.target.value)),
         onRemove: () => this.removePayment(i)
       })),
 

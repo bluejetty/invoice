@@ -59,3 +59,12 @@ is complete (Send to Ledger stays outlined until then).
 Client names, addresses and amounts live only in the book file the user
 saves (and the browser's storage). Never commit a real book or put client
 details in this repo.
+
+## Money boxes add their own `$`
+
+`money()` puts a `$` in front of a typed amount that lacks one — inside a
+bracket (`(600)` → `($600)`, still a later phase) and after a minus (`-50` →
+`-$50`). Only the sign is added; the rest stays as typed. It runs on change for
+line items, payments and hand-typed ledger rows, and on display for every money
+box, so older books and linked rows show the sign too. `num()` already skips
+anything that is not a digit, `.` or `-`, so totals are unaffected.
