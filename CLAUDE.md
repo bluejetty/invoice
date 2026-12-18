@@ -71,3 +71,11 @@ details in this repo.
   and on unload, and removed when the book is saved or opened. On the next open a
   yellow banner offers **Restore it** / **Discard**. Restored work counts as
   unsaved until Save Book. `loadBook()` is the one loader for a file and the copy.
+## Money boxes add their own `$`
+
+`money()` puts a `$` in front of a typed amount that lacks one — inside a
+bracket (`(600)` → `($600)`, still a later phase) and after a minus (`-50` →
+`-$50`). Only the sign is added; the rest stays as typed. It runs on change for
+line items, payments and hand-typed ledger rows, and on display for every money
+box, so older books and linked rows show the sign too. `num()` already skips
+anything that is not a digit, `.` or `-`, so totals are unaffected.
