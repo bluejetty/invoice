@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html><head>
+<html lang="en-CA"><head>
 
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -604,7 +604,7 @@ textarea.input { min-height: 90px; resize: vertical; }
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 20px;">
           <div style="display:flex;align-items:baseline;gap:8px;">
             <label style="font-size:12px;color:var(--color-neutral-600);white-space:nowrap;">Name</label>
-            <input class="bj-input" type="text" value="{{ customerName }}" sc-camel-on-change="{{ setCustomerName }}">
+            <input class="bj-input" type="text" value="{{ customerName }}" spellcheck="true" sc-camel-on-change="{{ setCustomerName }}">
           </div>
           <div style="display:flex;align-items:baseline;gap:8px;">
             <label style="font-size:12px;color:var(--color-neutral-600);white-space:nowrap;">Phone</label>
@@ -620,8 +620,8 @@ textarea.input { min-height: 90px; resize: vertical; }
           </div>
         </div>
         <div style="margin-top:4px;display:flex;flex-direction:column;gap:4px;">
-          <input class="bj-input" type="text" placeholder="" title="Project notes" value="{{ projectNote1 }}" sc-camel-on-change="{{ setProjectNote1 }}">
-          <input class="bj-input" type="text" placeholder="" title="Project notes" value="{{ projectNote2 }}" sc-camel-on-change="{{ setProjectNote2 }}">
+          <input class="bj-input" type="text" placeholder="" title="Project notes" value="{{ projectNote1 }}" spellcheck="true" sc-camel-on-change="{{ setProjectNote1 }}">
+          <input class="bj-input" type="text" placeholder="" title="Project notes" value="{{ projectNote2 }}" spellcheck="true" sc-camel-on-change="{{ setProjectNote2 }}">
         </div>
       </div>
 
@@ -641,7 +641,7 @@ textarea.input { min-height: 90px; resize: vertical; }
           </sc-raw-tr>
           <sc-for list="{{ lineItems }}" as="item" hint-placeholder-count="1">
             <sc-raw-tr>
-              <sc-raw-td><input class="bj-input" type="text" placeholder="Description" style="color:{{ item.color }};" value="{{ item.desc }}" sc-camel-on-change="{{ item.onDesc }}"></sc-raw-td>
+              <sc-raw-td><input class="bj-input" type="text" placeholder="Description" style="color:{{ item.color }};" value="{{ item.desc }}" spellcheck="true" sc-camel-on-change="{{ item.onDesc }}"></sc-raw-td>
               <sc-raw-td><input class="bj-input bj-num" type="text" placeholder="0.00" style="color:{{ item.color }};" value="{{ item.amount }}" sc-camel-on-change="{{ item.onAmount }}"></sc-raw-td>
               <sc-raw-td class="no-print" style="text-align:center;"><button class="bj-del" sc-camel-on-click="{{ item.onRemove }}">×</button></sc-raw-td>
             </sc-raw-tr>
@@ -659,7 +659,7 @@ textarea.input { min-height: 90px; resize: vertical; }
 
       <div style="margin-bottom:6px;">
         <div style="font-size:10px;letter-spacing:1px;color:var(--color-neutral-600);margin-bottom:0;">PAYMENT INSTRUCTIONS</div>
-        <textarea class="bj-input" rows="2" style="min-height:36px;font-size:12px;line-height:1.4;" value="{{ notes }}" sc-camel-on-change="{{ setNotes }}"></textarea>
+        <textarea class="bj-input" rows="2" style="min-height:36px;font-size:12px;line-height:1.4;" value="{{ notes }}" spellcheck="true" sc-camel-on-change="{{ setNotes }}"></textarea>
       </div>
 
       <sc-raw-table class="table" style="margin-bottom:6px;">
@@ -674,7 +674,7 @@ textarea.input { min-height: 90px; resize: vertical; }
         <sc-raw-tbody>
           <sc-for list="{{ payments }}" as="pmt" hint-placeholder-count="0">
             <sc-raw-tr>
-              <sc-raw-td><input class="bj-input" style="color:{{ pmt.color }};" type="text" placeholder="e.g. E-transfer from client" value="{{ pmt.desc }}" sc-camel-on-change="{{ pmt.onDesc }}"></sc-raw-td>
+              <sc-raw-td><input class="bj-input" style="color:{{ pmt.color }};" type="text" placeholder="e.g. E-transfer from client" value="{{ pmt.desc }}" spellcheck="true" sc-camel-on-change="{{ pmt.onDesc }}"></sc-raw-td>
               <sc-raw-td><input class="bj-input" style="color:{{ pmt.color }};" type="text" placeholder="Method / Date" value="{{ pmt.meta }}" sc-camel-on-change="{{ pmt.onMeta }}"></sc-raw-td>
               <sc-raw-td><input class="bj-input bj-num" style="color:{{ pmt.color }};" type="text" placeholder="0.00" value="{{ pmt.amount }}" sc-camel-on-change="{{ pmt.onAmount }}"></sc-raw-td>
               <sc-raw-td class="no-print" style="text-align:center;"><button class="bj-del" sc-camel-on-click="{{ pmt.onRemove }}">×</button></sc-raw-td>
@@ -735,8 +735,8 @@ textarea.input { min-height: 90px; resize: vertical; }
         <sc-raw-tbody>
           <sc-for list="{{ ledgerRows }}" as="row" hint-placeholder-count="0">
             <sc-raw-tr class="{{ row.rowClass }}" style="{{ row.rowStyle }}" title="{{ row.rowTitle }}" sc-camel-on-click="{{ row.onOpen }}">
-              <sc-raw-td><input class="bj-input" style="color:{{ row.color }};" type="text" value="{{ row.client }}" sc-camel-read-only="{{ row.linked }}" sc-camel-on-change="{{ row.onClient }}"></sc-raw-td>
-              <sc-raw-td><input class="bj-input" style="color:{{ row.color }};" type="text" value="{{ row.desc }}" sc-camel-read-only="{{ row.linked }}" sc-camel-on-change="{{ row.onDesc }}"></sc-raw-td>
+              <sc-raw-td><input class="bj-input" style="color:{{ row.color }};" type="text" value="{{ row.client }}" spellcheck="true" sc-camel-read-only="{{ row.linked }}" sc-camel-on-change="{{ row.onClient }}"></sc-raw-td>
+              <sc-raw-td><input class="bj-input" style="color:{{ row.color }};" type="text" value="{{ row.desc }}" spellcheck="true" sc-camel-read-only="{{ row.linked }}" sc-camel-on-change="{{ row.onDesc }}"></sc-raw-td>
               <sc-raw-td><input class="bj-input bj-num" style="color:{{ row.color }};" type="text" value="{{ row.invoiceTotal }}" sc-camel-read-only="{{ row.linked }}" sc-camel-on-change="{{ row.onInvoiceTotal }}"></sc-raw-td>
               <sc-raw-td><input class="bj-input bj-num" style="color:{{ row.color }};" type="text" value="{{ row.invoiced }}" sc-camel-read-only="{{ row.linked }}" sc-camel-on-change="{{ row.onInvoiced }}"></sc-raw-td>
               <sc-raw-td><input class="bj-input bj-num" style="color:{{ row.color }};" type="text" value="{{ row.received }}" sc-camel-read-only="{{ row.linked }}" sc-camel-on-change="{{ row.onReceived }}"></sc-raw-td>
