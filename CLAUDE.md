@@ -43,6 +43,13 @@ to the bundled version, the invoice printing one page of the same size.
 
 A ledger row made by an invoice's **Send to Ledger** carries its
 `invoiceId`, is read-only in the ledger, and opens that invoice when pressed.
+**It is read live from the invoice** (`liveLedgerRows`): client, job lines,
+totals and payments come from the invoice every time the ledger is shown,
+totalled or saved, so an edit on the invoice is in the ledger at once — there
+is no copy to refresh. Send to Ledger is what links a row; after that it keeps
+itself up to date. A row typed by hand whose client is the start of the
+invoice's (`James Redl` / `James Redl - Timberline Developments`) is taken
+over by Send to Ledger rather than doubled.
 A row typed straight into the ledger has no invoice. **+ Add row** on the
 LEDGER opens a new invoice and tells the user to press SEND TO LEDGER when it
 is complete (Send to Ledger stays outlined until then).

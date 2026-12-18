@@ -990,23 +990,53 @@ class Component extends DCLogic {
   }
   setTaxYear = year => this.setState({ taxYear: year || 0 });
 
+  // WHAT A LINKED LEDGER ROW SAYS, read from its invoice: the client, the
+  // job lines, the job total, what is invoiced now and what has been paid.
+  rowFromInvoice(inv) {
+    const items = Array.isArray(inv.lineItems) ? inv.lineItems : [];
+    const payments = Array.isArray(inv.payments) ? inv.payments : [];
+    return {
+      client: inv.customerName || '',
+      desc: items.map(it => it && it.desc).filter(Boolean).join('; '),
+      invoiceTotal: this.lineTotal(items).toFixed(2),
+      invoiced: this.lineDueNow(items).toFixed(2),
+      received: payments.reduce((sum, p) => sum + this.num(p && p.amount), 0).toFixed(2),
+    };
+  }
+  // THE LEDGER KEEPS UP BY ITSELF (jb, 18 Dec 2026: "when i updated the
+  // invoice for James it didn't update the Ledger can we make it autoupdate
+  // Ledger when they place new info into the Invoice"). A row linked to an
+  // invoice is not a copy to be refreshed: it is READ from the invoice every
+  // time it is shown, totalled or saved, so a payment typed on the invoice is
+  // in the ledger the moment it is typed. Rows typed by hand stay as typed.
+  liveLedgerRows(s) {
+    return s.ledgerRows.map(r => {
+      const inv = this.invoiceOfRow(s, r);
+      return inv ? { ...r, ...this.rowFromInvoice(inv) } : r;
+    });
+  }
+
   // One ledger row per job: a later phase of the same client + job updates its row instead of adding another.
   sendToLedger = () => {
-    const desc = this.state.lineItems.map(it => it.desc).filter(Boolean).join('; ');
-    const invoiceTotal = this.lineTotal(this.state.lineItems);
-    const invoiced = this.lineDueNow(this.state.lineItems);
-    const received = this.state.payments.reduce((sum, p) => sum + this.num(p.amount), 0);
     const key = v => String(v || '').trim().toUpperCase();
     this.setState({ ledgerHint: false });
     this.setState(s => {
       // The row is linked to this invoice (invoiceId), so a press on it opens the invoice again.
-      const row = { client: s.customerName, desc, invoiceTotal: invoiceTotal.toFixed(2), invoiced: invoiced.toFixed(2), received: received.toFixed(2), invoiceId: s.currentId };
+      const row = { ...this.rowFromInvoice(this.currentFrom(s)), invoiceId: s.currentId };
       const rows = s.ledgerRows;
       let at = -1;
       for (let i = rows.length - 1; i >= 0 && at < 0; i--) if (rows[i].invoiceId && rows[i].invoiceId === s.currentId) at = i;
       if (at < 0 && (key(row.client) || key(row.desc))) {
         for (let i = rows.length - 1; i >= 0 && at < 0; i--) if (key(rows[i].client) === key(row.client) && key(rows[i].desc) === key(row.desc)) at = i;
         if (key(row.client)) for (let i = rows.length - 1; i >= 0 && at < 0; i--) if (key(rows[i].client) === key(row.client)) at = i;
+        // A ROW TYPED BY HAND WITH THE SHORT NAME: "James Redl" on the ledger
+        // is "James Redl - Timberline Developments" on the invoice. A row not
+        // yet linked whose client is the start of this one's (a whole word)
+        // is taken, rather than a second row added beside it.
+        if (key(row.client)) for (let i = rows.length - 1; i >= 0 && at < 0; i--) {
+          const c = key(rows[i].client);
+          if (!rows[i].invoiceId && c && key(row.client).startsWith(c) && /^[\s,.\-–—(]/.test(key(row.client).slice(c.length))) at = i;
+        }
       }
       return { ledgerRows: at < 0 ? [...rows, row] : rows.map((r, i) => i === at ? { ...r, ...row } : r), invoices: this.syncedInvoices(s), tab: 'ledger' };
     });
@@ -1085,7 +1115,7 @@ class Component extends DCLogic {
       projectNote1: s.projectNote1, projectNote2: s.projectNote2,
       lineItems: s.lineItems, payments: s.payments, notes: s.notes,
       currentId: s.currentId, invoices,
-      ledgerRows: s.ledgerRows,
+      ledgerRows: this.liveLedgerRows(s),
       notesPages: s.pageIds.map(id => (this.editableEls[id] ? this.editableEls[id].innerHTML : ''))
     };
   }
@@ -1299,6 +1329,8 @@ class Component extends DCLogic {
   }
 
   renderVals() {
+    // The ledger as shown: linked rows read live from their invoices.
+    const liveRows = this.liveLedgerRows(this.state);
     const total = this.lineTotal(this.state.lineItems);
     const subtotal = this.lineDueNow(this.state.lineItems);
     const paid = this.state.payments.reduce((sum, p) => sum + this.num(p.amount), 0);
@@ -1351,7 +1383,7 @@ class Component extends DCLogic {
       })),
       taxYearLabel: taxYear ? String(taxYear) : 'ALL YEARS',
       taxYearNote: taxYear ? 'payments dated ' + taxYear + ' · rows typed by hand count under ALL only' : '',
-      ledgerRows: this.state.ledgerRows.map((r, i) => {
+      ledgerRows: liveRows.map((r, i) => {
         const rowBalance = this.rowInvoiced(r) - this.num(r.received);
         // A row linked to a stored invoice reads only; a press anywhere on it opens that invoice.
         const inv = this.invoiceOfRow(this.state, r);
@@ -1377,9 +1409,9 @@ class Component extends DCLogic {
         };
       }),
       ledgerReceivedDisplay: (taxYear
-        ? this.state.ledgerRows.reduce((sum, r) => sum + this.receivedInYear(this.state, r, taxYear), 0)
-        : this.state.ledgerRows.reduce((sum, r) => sum + this.num(r.received), 0)).toFixed(2),
-      ledgerBalanceDisplay: this.state.ledgerRows.reduce((sum, r) => sum + (this.rowInvoiced(r) - this.num(r.received)), 0).toFixed(2),
+        ? liveRows.reduce((sum, r) => sum + this.receivedInYear(this.state, r, taxYear), 0)
+        : liveRows.reduce((sum, r) => sum + this.num(r.received), 0)).toFixed(2),
+      ledgerBalanceDisplay: liveRows.reduce((sum, r) => sum + (this.rowInvoiced(r) - this.num(r.received)), 0).toFixed(2),
 
       coverYear: this.state.coverYear, setCoverYear: this.setCoverYear,
       coverStarted: this.state.coverStarted, setCoverStarted: this.setCoverStarted,
