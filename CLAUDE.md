@@ -59,3 +59,23 @@ is complete (Send to Ledger stays outlined until then).
 Client names, addresses and amounts live only in the book file the user
 saves (and the browser's storage). Never commit a real book or put client
 details in this repo.
+
+## Saving: every save its own file, and a safety copy in between
+
+- `bookFilename()` stamps the date and time (`Bluejetty-Book-2026_2026-12-18_1404.json`),
+  so a save never becomes `Book (1).json` beside an older one, and the newest
+  sorts last. jb deletes old ones by hand when the folder gets full.
+- `savedSnap` is the book as last saved or opened. `unsaved()` compares it with
+  `buildBookData()` now; `beforeunload` asks before a close that would lose work.
+- Unsaved work is kept in localStorage (`SAFETY_KEY`) on every update (debounced)
+  and on unload, and removed when the book is saved or opened. On the next open a
+  yellow banner offers **Restore it** / **Discard**. Restored work counts as
+  unsaved until Save Book. `loadBook()` is the one loader for a file and the copy.
+## Money boxes add their own `$`
+
+`money()` puts a `$` in front of a typed amount that lacks one — inside a
+bracket (`(600)` → `($600)`, still a later phase) and after a minus (`-50` →
+`-$50`). Only the sign is added; the rest stays as typed. It runs on change for
+line items, payments and hand-typed ledger rows, and on display for every money
+box, so older books and linked rows show the sign too. `num()` already skips
+anything that is not a digit, `.` or `-`, so totals are unaffected.

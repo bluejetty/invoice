@@ -495,6 +495,15 @@ textarea.input { min-height: 90px; resize: vertical; }
   <button class="btn btn-primary" sc-camel-on-click="{{ print }}" sc-camel-on-context-menu="{{ openPrintMenu }}" title="{{ printTitle }}">Print / Save as PDF</button>
 </div>
 
+<sc-if value="{{ safetyCopyShown }}" hint-placeholder-val="{{ false }}">
+  <div class="no-print" data-safety-copy style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 20px;background:#fff4d6;border-bottom:1px solid #e0c36a;font-family:var(--font-body);font-size:13px;">
+    <span>Unsaved work from <b>{{ safetyCopyWhen }}</b> was kept in this browser.</span>
+    <button class="btn btn-primary" data-safety-restore sc-camel-on-click="{{ restoreSafetyCopy }}">Restore it</button>
+    <button class="btn btn-secondary" data-safety-discard sc-camel-on-click="{{ discardSafetyCopy }}">Discard</button>
+    <span style="color:#6b5a1e;">Restore it, then Save Book to keep it as a file.</span>
+  </div>
+</sc-if>
+
 <sc-if value="{{ printMenuOpen }}" hint-placeholder-val="{{ false }}">
   <div class="no-print" style="position:fixed;inset:0;z-index:60;" sc-camel-on-click="{{ closePrintMenu }}" sc-camel-on-context-menu="{{ closePrintMenu }}">
     <div style="position:fixed;top:{{ printMenuTop }};right:{{ printMenuRight }};min-width:230px;background:var(--color-bg,#f2f2f3);border:1px solid var(--color-neutral-300,#ccc);box-shadow:0 4px 14px rgba(0,0,0,0.18);padding:4px 0;font-family:var(--font-body);font-size:13px;">
@@ -782,6 +791,7 @@ const DEFAULT_NOTES = 'Please pay by e-transfer to kris@bluejetty.ca, or arrange
  * (invoiceId on the row) whatever the client is later renamed to. */
 function newInvoiceId() { return 'inv-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7); }
 /* A fresh invoice: dated today, one empty line, the standard payment note. */
+const SAFETY_KEY = 'bluejetty-book-safety-copy';
 function blankInvoice() {
   return { id: newInvoiceId(), date: todayLabel(), customerName: '', customerPhone: '', customerAddress: '', customerEmail: '',
     projectNote1: '', projectNote2: '',
@@ -967,7 +977,7 @@ class Component extends DCLogic {
   // What a job has billed so far: the INVOICED TO DATE column, or the old books' INVOICE TOTAL when the column is blank.
   rowInvoiced(r) { return String(r.invoiced || '').trim() === '' ? this.num(r.invoiceTotal) : this.num(r.invoiced); }
   removeLedgerRow = i => this.setState(s => ({ ledgerRows: s.ledgerRows.filter((_, idx) => idx !== i) }));
-  updateLedgerRow = (i, key, val) => this.setState(s => ({ ledgerRows: s.ledgerRows.map((r, idx) => idx === i ? { ...r, [key]: val } : r) }));
+  updateLedgerRow = (i, key, val) => this.setState(s => ({ ledgerRows: s.ledgerRows.map((r, idx) => idx === i ? { ...r, [key]: ['invoiceTotal', 'invoiced', 'received'].includes(key) ? this.money(val) : val } : r) }));
 
   // ---- tax year ----
   // The year written in a free-text date such as "12 Nov 2026" or "2026-11-12"; 0 when none.
@@ -1073,7 +1083,15 @@ class Component extends DCLogic {
   }
   rowColor(...vals) { return vals.some(v => this.num(v) < 0) ? this.RED : this.INK; }
 
-  bookFilename() { return 'Bluejetty-Book-' + (String(this.state.coverYear || 'book').trim().replace(/[^\w-]+/g, '-')) + '.json'; }
+  // EVERY SAVE ITS OWN FILE (jb, 18 Dec 2026: "it will save a new invoice book
+  // each time with a date on it so i know which is most recent and if i make a
+  // mistake i can go back one or two"). The date and time go in the name, so a
+  // save never lands on an older one as "Book (1).json" and the newest sorts last.
+  bookFilename() {
+    const d = new Date(), two = n => String(n).padStart(2, '0');
+    const stamp = d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()) + '_' + two(d.getHours()) + two(d.getMinutes());
+    return 'Bluejetty-Book-' + (String(this.state.coverYear || 'book').trim().replace(/[^\w-]+/g, '-')) + '_' + stamp + '.json';
+  }
 
   openEmail = () => {
     let saved = '';
@@ -1126,7 +1144,8 @@ class Component extends DCLogic {
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = 'Bluejetty-Book-' + (String(s.coverYear || 'book').trim().replace(/[^\w-]+/g, '-')) + '.json';
+    a.download = this.bookFilename();
+    this.markSaved(data);
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
@@ -1140,6 +1159,13 @@ class Component extends DCLogic {
     reader.onload = () => {
       let d;
       try { d = JSON.parse(reader.result); } catch (err) { alert('That file could not be opened as a Book.'); return; }
+      this.loadBook(d, () => this.markSaved());
+    };
+    reader.readAsText(file);
+  };
+
+  // A book's data onto the page: an opened file, or the browser's safety copy.
+  loadBook(d, done) {
       const pages = Array.isArray(d.notesPages) && d.notesPages.length ? d.notesPages : [''];
       const pageIds = pages.map(() => this.newId());
       this.editableEls = {};
@@ -1173,13 +1199,69 @@ class Component extends DCLogic {
       }, () => {
         requestAnimationFrame(() => {
           pageIds.forEach((id, i) => { if (this.editableEls[id]) this.editableEls[id].innerHTML = pages[i] || ''; });
+          if (done) done();
         });
       });
+  }
+
+  // ── NOTHING LOST BETWEEN SAVES ──────────────────────────────────────────
+  // What the book was when last saved or opened, to tell an unsaved change.
+  // A close with unsaved changes asks first, and the book as it stands is
+  // kept in this browser (SAFETY_KEY) until it is saved, so a crash or a
+  // forgotten save can be put back the next time the page opens.
+  bookSnapshot() { try { return JSON.stringify(this.buildBookData()); } catch (e) { return ''; } }
+  markSaved(data) {
+    this.savedSnap = data ? JSON.stringify(data) : this.bookSnapshot();
+    try { localStorage.removeItem(SAFETY_KEY); } catch (e) {}
+  }
+  unsaved() { return this.savedSnap != null && this.bookSnapshot() !== this.savedSnap; }
+  keepSafetyCopy() {
+    if (!this.unsaved()) return;
+    try { localStorage.setItem(SAFETY_KEY, JSON.stringify({ savedAt: new Date().toISOString(), data: this.buildBookData() })); } catch (e) {}
+  }
+  componentDidMount() {
+    let offer = null;
+    try { const raw = localStorage.getItem(SAFETY_KEY); if (raw) offer = JSON.parse(raw); } catch (e) {}
+    requestAnimationFrame(() => {
+      this.markSavedQuietly();
+      if (offer && offer.data) this.setState({ safetyCopy: offer });
+    });
+    this._onBeforeUnload = e => {
+      this.keepSafetyCopy();
+      if (!this.unsaved()) return;
+      e.preventDefault();
+      e.returnValue = '';
     };
-    reader.readAsText(file);
+    window.addEventListener('beforeunload', this._onBeforeUnload);
+  }
+  // The blank page it opened on is not a change; the safety copy is left alone.
+  markSavedQuietly() { this.savedSnap = this.bookSnapshot(); }
+  componentDidUpdate() {
+    clearTimeout(this._safetyTimer);
+    this._safetyTimer = setTimeout(() => this.keepSafetyCopy(), 800);
+  }
+  componentWillUnmount() { window.removeEventListener('beforeunload', this._onBeforeUnload); }
+  restoreSafetyCopy = () => {
+    const copy = this.state.safetyCopy;
+    this.setState({ safetyCopy: null });
+    if (copy && copy.data) this.loadBook(copy.data, () => { this.savedSnap = ''; });
+  };
+  discardSafetyCopy = () => {
+    try { localStorage.removeItem(SAFETY_KEY); } catch (e) {}
+    this.setState({ safetyCopy: null });
   };
 
   num(v) { const n = parseFloat(String(v).replace(/[^0-9.-]/g, '')); return isNaN(n) ? 0 : n; }
+  // A DOLLAR SIGN IF IT WAS FORGOTTEN (jb, 18 Dec 2026: "when i type into the
+  // money columns can you automatically add the dollar sign on the beginning
+  // of the number if i forget"). Only the sign: what was typed otherwise stays
+  // as typed. It goes inside a bracket, "(600)" -> "($600)", which still reads
+  // as a later phase, and after a minus, "-50" -> "-$50". num() reads past it.
+  money(v) {
+    const t = String(v ?? '').trim();
+    if (!t || t.includes('$') || !/\d/.test(t)) return t;
+    return t.replace(/^([(\-\s]*)/, '$1$$');
+  }
   // A bracketed amount, "($600)", is a later payment phase: counted in TOTAL, left out of SUBTOTAL and BALANCE DUE.
   deferred(v) { return /^\s*\(.*\)\s*$/.test(String(v || '')); }
   lineTotal(items) { return items.reduce((sum, it) => sum + this.num(it.amount), 0); }
@@ -1367,6 +1449,9 @@ class Component extends DCLogic {
       printMenuOpen: !!this.state.printMenuOpen, printMenuTop: this.state.printMenuTop || '56px', printMenuRight: this.state.printMenuRight || '20px',
       printTitle: this.state.tab === 'invoice' ? 'Left click: print portrait. Right click: more layouts (2-up landscape).' : 'Print this page',
       saveBook: this.saveBook, openBook: this.openBook, onOpenFile: this.onOpenFile, fileRef: this.fileRef,
+      safetyCopyShown: !!this.state.safetyCopy,
+      safetyCopyWhen: this.state.safetyCopy ? new Date(this.state.safetyCopy.savedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '',
+      restoreSafetyCopy: this.restoreSafetyCopy, discardSafetyCopy: this.discardSafetyCopy,
       openEmail: this.openEmail, closeEmail: this.closeEmail, setEmailTo: this.setEmailTo, sendEmail: this.sendEmail,
       emailOpen: !!this.state.emailOpen, emailTo: this.state.emailTo || '', emailFilename: this.bookFilename(),
       emailStatus: this.state.emailStatus || '', emailSending: !!this.state.emailSending,
@@ -1391,8 +1476,8 @@ class Component extends DCLogic {
         // Under a tax year the RECEIVED column shows that year's payments only.
         const yearReceived = taxYear ? this.receivedInYear(this.state, r, taxYear) : null;
         return {
-          client: r.client, desc: r.desc, invoiceTotal: r.invoiceTotal, invoiced: r.invoiced || '',
-          received: taxYear ? (linked ? yearReceived.toFixed(2) : r.received) : r.received,
+          client: r.client, desc: r.desc, invoiceTotal: this.money(r.invoiceTotal), invoiced: this.money(r.invoiced || ''),
+          received: this.money(taxYear ? (linked ? yearReceived.toFixed(2) : r.received) : r.received),
           balanceDisplay: rowBalance.toFixed(2),
           color: this.rowColor(r.invoiceTotal, r.invoiced, r.received, rowBalance),
           linked,
@@ -1428,17 +1513,17 @@ class Component extends DCLogic {
       addLineItem: this.addLineItem, addPayment: this.addPayment,
       totalDisplay: total.toFixed(2), subtotalDisplay: subtotal.toFixed(2), balanceDisplay: balance.toFixed(2),
       lineItems: this.state.lineItems.map((it, i) => ({
-        desc: it.desc, amount: it.amount, color: this.deferred(it.amount) ? this.GREY : this.rowColor(it.amount),
+        desc: it.desc, amount: this.money(it.amount), color: this.deferred(it.amount) ? this.GREY : this.rowColor(it.amount),
         textColor: this.num(it.amount) < 0 ? '#c62828' : 'inherit',
         onDesc: e => this.updateLineItem(i, 'desc', e.target.value),
-        onAmount: e => this.updateLineItem(i, 'amount', e.target.value),
+        onAmount: e => this.updateLineItem(i, 'amount', this.money(e.target.value)),
         onRemove: () => this.removeLineItem(i)
       })),
       payments: this.state.payments.map((p, i) => ({
-        desc: p.desc, meta: p.meta, amount: p.amount, color: this.rowColor(p.amount),
+        desc: p.desc, meta: p.meta, amount: this.money(p.amount), color: this.rowColor(p.amount),
         onDesc: e => this.updatePayment(i, 'desc', e.target.value),
         onMeta: e => this.updatePayment(i, 'meta', e.target.value),
-        onAmount: e => this.updatePayment(i, 'amount', e.target.value),
+        onAmount: e => this.updatePayment(i, 'amount', this.money(e.target.value)),
         onRemove: () => this.removePayment(i)
       })),
 
